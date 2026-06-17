@@ -1,0 +1,22 @@
+{
+  "_comment": "Experiment-level config. Run: python main.py  (or python main.py --config <dir>).",
+  "seed": 0,
+  "n_trials": 5,
+  "max_duration": 8.0,
+  "speed": 1.0,
+  "start": {
+    "ee_base": [0.30, 0.30, 0.50],
+    "jitter_xyz": [0.12, 0.12, 0.084]
+  },
+  "plot": {
+    "enabled": true,
+    "output_dir": "outputs/ds_plots",
+    "grid_shape": [8, 8, 6],
+    "margin": 0.08
+  },
+  "record": {
+    "enabled": false,
+    "output_dir": "outputs/episodes",
+    "format": "npz"
+  }
+}

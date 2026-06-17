@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(grep -rn \"planning\\\\|mbd\\\\|MBD\\\\|rollout\\\\|reward\\\\|Reward\\\\|action_space\\\\|rmp_noise\\\\|schedules\" franka_mbd/control franka_mbd/env)",
+      "Bash(grep -rn \"MBDConfig\\\\|RewardConfig\\\\|RewardModel\" franka_mbd/control franka_mbd/env)",
+      "Bash(python -c ' *)",
+      "Bash(timeout 120 python -c ' *)",
+      "Bash(timeout 90 python -c ' *)",
+      "Bash(python tests/test_linear_ds.py)"
+    ]
+  }
+}

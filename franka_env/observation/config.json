@@ -1,0 +1,12 @@
+{
+  "_comment": "Observation config: which fields the Observer exposes/records. Off fields are simply not populated.",
+  "include": {
+    "time": true,
+    "joint_position": true,
+    "joint_velocity": true,
+    "ee_pose": true,
+    "ee_velocity": true,
+    "target": true,
+    "obstacles": true
+  }
+}
