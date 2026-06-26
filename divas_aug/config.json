@@ -1,0 +1,20 @@
+{
+  "_comment": "DIVAS augmentation config. Run: python run_divas.py",
+  "n_augmentations": 16,
+  "seed": 0,
+  "lambda_d": 0.15,
+  "lambda_a": 0.1,
+  "delta_max": 0.25,
+  "sigma_gamma": 0.3,
+  "sigma_env": 0.3,
+  "rho": 0.4,
+  "beta": 0.2,
+  "d_safe": 0.5,
+  "anchor_tries": 20,
+  "flow_time": 1.0,
+  "flow_steps": 24,
+  "d_min": 0.1,
+  "smoothness_thresh": 50.0,
+  "event_eps": 0.05,
+  "pushforward_tol": 0.01
+}

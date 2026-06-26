@@ -1,0 +1,20 @@
+{
+  "_comment": "Neural CDF config (step A). Architecture + training + data-gen knobs.",
+  "model": {
+    "input_dims": 10,
+    "hidden": [1024, 512, 256, 128, 128],
+    "activation": "relu"
+  },
+  "data_gen": {
+    "n_points": 100000,
+    "workspace_bounds": [[-0.8, -0.8, 0.0], [0.8, 0.8, 1.2]],
+    "seed": 0,
+    "out_path": "outputs/cdf/data.npz"
+  },
+  "train": {
+    "epochs": 20000,
+    "lr": 1e-3,
+    "loss_weights": {"value": 1.0, "eikonal": 0.1, "gradient": 0.1},
+    "checkpoint": "outputs/cdf/cdf_net.pt"
+  }
+}
