@@ -8,10 +8,13 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from dt.core import SplineDemoSource
-from dt.offline.compose import ComposedOfflineAugmenter, relocate_goal
-from dt.offline.scenario import make_sphere_point_cloud, make_start_demos
-from dt.roles import TargetRelocationConfig, TargetRelocationDT
+from dt.core import RoleContext, SplineDemoSource
+from dt.offline.compose import ComposedOfflineAugmenter, OfflineDTComposer, relocate_goal
+from dt.offline.config import load_offline_config
+from dt.offline.demo import OfflineDemoBuilder
+from dt.offline.goals import sample_uniform_goal_offsets
+from dt.offline.obstacles import make_sphere_point_cloud
+from dt.roles import TargetRelocationConfig, TargetRelocationDT, TargetRelocationRole
 
 
 def finite_jacobian(fn, x, h=1e-6):
@@ -87,7 +90,17 @@ def test_composed_offline_switches_can_disable_roles():
 
 def test_make_start_demos_reuses_goal_with_different_starts():
     demo = SplineDemoSource(np.zeros(7), np.ones(7) * 0.2, n_steps=12, dt=0.02).sample()
-    demos = make_start_demos(demo, n_starts=4, start_spread=0.05)
+    cfg = load_offline_config().demo
+    cfg = type(cfg)(
+        q_start=demo.start,
+        q_goal=demo.goal,
+        steps=demo.horizon,
+        dt=demo.dt,
+        n_starts=4,
+        start_spread=0.05,
+        start_seed=1,
+    )
+    demos = OfflineDemoBuilder(cfg).make_starts(demo)
     assert len(demos) == 4
     np.testing.assert_allclose(demos[0].q, demo.q)
     assert any(np.linalg.norm(d.q[0] - demo.q[0]) > 1e-6 for d in demos[1:])
@@ -101,6 +114,36 @@ def test_sphere_point_cloud_samples_fixed_radius():
     points = make_sphere_point_cloud(center, radius=radius, n_points=128, rng=np.random.default_rng(3))
     assert points.shape == (128, 3)
     np.testing.assert_allclose(np.linalg.norm(points - center[None, :], axis=1), radius, atol=1e-12)
+
+
+def test_goal_offsets_are_uniform_inside_axis_ranges():
+    offset_min = np.array([-0.12, -0.03, -0.2])
+    offset_max = np.array([0.08, 0.1, 0.05])
+    spread_scale = 1.5
+    offsets = sample_uniform_goal_offsets(np.random.default_rng(7), 256, offset_min, offset_max, spread_scale)
+    assert offsets.shape == (256, 3)
+    assert np.all(offsets >= (spread_scale * offset_min)[None, :])
+    assert np.all(offsets <= (spread_scale * offset_max)[None, :])
+
+
+def test_role_composer_makes_target_dt_explicit():
+    demo = SplineDemoSource(np.zeros(7), np.ones(7) * 0.1, n_steps=16, dt=0.02).sample()
+    goals = [
+        demo.goal + np.array([0.05, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
+        demo.goal + np.array([0.0, -0.03, 0.0, 0.0, 0.0, 0.0, 0.0]),
+    ]
+    role = TargetRelocationRole(TargetRelocationConfig(radius=0.25, parallel_margin=0.15, integration_steps=24))
+    out = OfflineDTComposer([role]).compose([demo], goals, RoleContext())
+    assert len(out) == len(goals)
+    for composed, goal in zip(out, goals):
+        np.testing.assert_allclose(composed.goal, goal, atol=1e-10)
+
+
+def test_offline_config_exposes_role_parameters():
+    cfg = load_offline_config()
+    np.testing.assert_allclose(cfg.target.relocation_config().radius, cfg.target.goal_warp_radius)
+    assert cfg.obstacle.divas_config().d_safe == cfg.obstacle.d_safe
+    assert cfg.obstacle.n_points > 0
 
 
 def test_dt_package_has_no_legacy_imports():

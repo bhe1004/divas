@@ -31,14 +31,14 @@ def parse_args():
         default=None,
         help="Neural CDF checkpoint. Defaults to outputs/cdf/cdf_net.pt.",
     )
-    parser.add_argument("--goals", type=int, default=10, help="number of new goals")
-    parser.add_argument("--steps", type=int, default=100, help="default spline demo length when --demo is omitted")
-    parser.add_argument("--starts", type=int, default=1, help="number of offline start poses")
-    parser.add_argument("--speed", type=float, default=2.0, help="playback speed multiplier")
-    parser.add_argument("--spread", type=float, default=1.0, help="workspace goal spread")
-    parser.add_argument("--start-spread", type=float, default=0.15, help="joint-space start spread in radians")
-    parser.add_argument("--no-target", action="store_true", help="disable target-relocation DT")
-    parser.add_argument("--no-obstacle", action="store_true", help="disable obstacle-avoidance DT")
+    parser.add_argument("--goals", type=int, default=None, help="number of new goals")
+    parser.add_argument("--steps", type=int, default=None, help="default spline demo length when --demo is omitted")
+    parser.add_argument("--starts", type=int, default=None, help="number of offline start poses")
+    parser.add_argument("--speed", type=float, default=None, help="playback speed multiplier")
+    parser.add_argument("--spread", type=float, default=None, help="workspace goal spread")
+    parser.add_argument("--start-spread", type=float, default=None, help="joint-space start spread in radians")
+    parser.add_argument("--no-target", action="store_false", dest="use_target", default=None, help="disable target-relocation DT")
+    parser.add_argument("--no-obstacle", action="store_false", dest="use_obstacle", default=None, help="disable obstacle-avoidance DT")
     parser.add_argument("--dry-run", action="store_true", help="build only, no viewer")
     return parser.parse_args()
 
@@ -75,8 +75,8 @@ def main():
         n_starts=args.starts,
         spread=args.spread,
         start_spread=args.start_spread,
-        use_target=not args.no_target,
-        use_obstacle=not args.no_obstacle,
+        use_target=args.use_target,
+        use_obstacle=args.use_obstacle,
     )
     print_summary(result, args.checkpoint)
     if args.dry_run:
@@ -89,9 +89,10 @@ def main():
         result.composed,
         result.points,
         result.goal_ee,
-        args.speed,
+        args.speed if args.speed is not None else result.offline_cfg.replay.speed,
         obstacle_center=result.obstacle_center,
         obstacle_radius=result.obstacle_radius,
+        obstacle_alpha=result.offline_cfg.replay.obstacle_alpha,
     )
 
 

@@ -1,45 +1,30 @@
 from __future__ import annotations
 
-import dataclasses
-from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 
 from config_loader import load_configs
 from dt.cdf import NeuralCDFField
-from dt.core.demonstration import Demonstration, FR3_Q_MAX, FR3_Q_MIN, SplineDemoSource, load_demo
-from dt.offline.compose import ComposedOfflineAugmenter
-from dt.offline.divas import DivasOfflineConfig
+from dt.core.scenario import OfflineScenarioResult
+from dt.core.transform import RoleContext
+from dt.offline.compose import OfflineDTComposer
+from dt.offline.config import apply_runtime_overrides, load_offline_config
+from dt.offline.demo import OfflineDemoBuilder
+from dt.offline.goals import WorkspaceTargetBuilder
+from dt.offline.obstacles import SphereObstacleBuilder, make_sphere_point_cloud
 from dt.offline.replay import ee_trace
+from dt.roles.obstacle import ObstacleAvoidanceRole
+from dt.roles.target import TargetRelocationRole
 from franka_env.control.kinematics import PinocchioKinematics
 from franka_env.env.franka_scene import FrankaScene
 
-ROOT = Path(__file__).resolve().parents[2]
-Q_START = np.array([0.0, -0.785, 0.0, -2.356, 0.0, 1.571, 0.785])
-Q_GOAL = np.array([-0.147, -1.256, -0.777, -2.321, 0.047, 1.383, 0.541])
-CKPT = ROOT / "outputs/cdf/cdf_net.pt"
-OBSTACLE_RADIUS = 0.05
-OBSTACLE_POINTS = 128
-
-
-@dataclass
-class OfflineScenarioResult:
-    cfg: object
-    scene: FrankaScene
-    demo: Demonstration
-    demos: list[Demonstration]
-    composed: list[Demonstration]
-    points: np.ndarray
-    obstacle_center: np.ndarray
-    obstacle_radius: float
-    goal_ee: np.ndarray
-    traces: list[np.ndarray]
-    use_target: bool
-    use_obstacle: bool
-    n_starts: int
-    n_goals: int
-    n_candidates: int
+_DEFAULT_CFG = load_offline_config()
+Q_START = _DEFAULT_CFG.demo.q_start
+Q_GOAL = _DEFAULT_CFG.demo.q_goal
+CKPT = _DEFAULT_CFG.cdf.checkpoint
+OBSTACLE_RADIUS = _DEFAULT_CFG.obstacle.radius
+OBSTACLE_POINTS = _DEFAULT_CFG.obstacle.n_points
 
 
 def load_neural_cdf(checkpoint: str | Path | None = None) -> NeuralCDFField:
@@ -49,124 +34,119 @@ def load_neural_cdf(checkpoint: str | Path | None = None) -> NeuralCDFField:
     return NeuralCDFField(str(ckpt))
 
 
-def ik_arm(kin: PinocchioKinematics, scene: FrankaScene, ee_pos, seed_arm) -> np.ndarray:
-    q_seed = scene.data.qpos.copy()
-    q_seed[scene.ids.arm_qpos_idx] = seed_arm
-    full = kin.solve_ik(q_seed, np.asarray(ee_pos, dtype=np.float64))
-    return full[scene.ids.arm_qpos_idx].copy()
+def make_default_demo(steps: int | None = None):
+    cfg = _DEFAULT_CFG.demo
+    if steps is not None:
+        cfg = type(cfg)(
+            q_start=cfg.q_start,
+            q_goal=cfg.q_goal,
+            steps=int(steps),
+            dt=cfg.dt,
+            n_starts=cfg.n_starts,
+            start_spread=cfg.start_spread,
+            start_seed=cfg.start_seed,
+        )
+    return OfflineDemoBuilder(cfg).load_or_make()
 
 
-def make_default_demo(steps: int) -> Demonstration:
-    return SplineDemoSource(Q_START, Q_GOAL, n_steps=steps, dt=0.02).sample()
+def make_start_demos(base_demo, n_starts: int, start_spread: float, seed: int = 1):
+    cfg = type(_DEFAULT_CFG.demo)(
+        q_start=base_demo.start,
+        q_goal=base_demo.goal,
+        steps=base_demo.horizon,
+        dt=base_demo.dt,
+        n_starts=n_starts,
+        start_spread=start_spread,
+        start_seed=seed,
+    )
+    return OfflineDemoBuilder(cfg).make_starts(base_demo)
 
 
-def make_start_demos(base_demo: Demonstration, n_starts: int, start_spread: float, seed: int = 1) -> list[Demonstration]:
-    n_starts = max(1, int(n_starts))
-    demos = [base_demo]
-    if n_starts == 1:
-        return demos
-
-    rng = np.random.default_rng(seed)
-    q_min = FR3_Q_MIN if base_demo.dim == FR3_Q_MIN.shape[0] else np.full(base_demo.dim, -np.inf)
-    q_max = FR3_Q_MAX if base_demo.dim == FR3_Q_MAX.shape[0] else np.full(base_demo.dim, np.inf)
-    spread = max(0.0, float(start_spread))
-    for _ in range(n_starts - 1):
-        q_start = np.clip(base_demo.start + spread * rng.uniform(-1.0, 1.0, base_demo.dim), q_min, q_max)
-        demos.append(SplineDemoSource(q_start, base_demo.goal, n_steps=base_demo.horizon, dt=base_demo.dt).sample())
-    return demos
-
-
-def make_sphere_point_cloud(
-    center: np.ndarray,
-    radius: float = OBSTACLE_RADIUS,
-    n_points: int = OBSTACLE_POINTS,
-    rng: np.random.Generator | None = None,
-) -> np.ndarray:
-    rng = np.random.default_rng(0) if rng is None else rng
-    directions = rng.standard_normal((int(n_points), 3))
-    directions /= np.linalg.norm(directions, axis=1, keepdims=True)
-    return np.asarray(center, dtype=np.float64)[None, :] + float(radius) * directions
+def _roles(offline_cfg, use_target: bool, use_obstacle: bool):
+    roles = []
+    if use_target:
+        roles.append(TargetRelocationRole(offline_cfg.target.relocation_config()))
+    if use_obstacle:
+        roles.append(
+            ObstacleAvoidanceRole(
+                offline_cfg.obstacle.divas_config(),
+                modes=offline_cfg.obstacle.n_augmentations,
+            )
+        )
+    return roles
 
 
 def build_workspace_first_scenario(
     config_path: str | None = None,
     demo_path: str | Path | None = None,
     checkpoint: str | Path | None = None,
-    steps: int = 300,
-    n_goals: int = 10,
-    n_starts: int = 1,
-    spread: float = 1.0,
-    start_spread: float = 0.15,
-    use_target: bool = True,
-    use_obstacle: bool = True,
+    steps: int | None = None,
+    n_goals: int | None = None,
+    n_starts: int | None = None,
+    spread: float | None = None,
+    start_spread: float | None = None,
+    use_target: bool | None = None,
+    use_obstacle: bool | None = None,
 ) -> OfflineScenarioResult:
     cfg = load_configs(config_path)
+    offline_cfg = apply_runtime_overrides(
+        load_offline_config(config_path),
+        steps=steps,
+        n_goals=n_goals,
+        n_starts=n_starts,
+        spread=spread,
+        start_spread=start_spread,
+        checkpoint=checkpoint,
+        use_target=use_target,
+        use_obstacle=use_obstacle,
+    )
     scene = FrankaScene(cfg.environment.robot, obstacles=[])
     kin = PinocchioKinematics(scene, cfg.environment.stabilization, cfg.environment.pinocchio_xml_name)
     kin.ensure()
 
-    demo = load_demo(demo_path) if demo_path is not None else make_default_demo(steps)
-    demos = make_start_demos(demo, n_starts, start_spread)
+    demo_builder = OfflineDemoBuilder(offline_cfg.demo)
+    demo = demo_builder.load_or_make(demo_path)
+    demos = demo_builder.make_starts(demo)
     ee = ee_trace(scene, demo.q)
-    ee_goal = ee[-1]
-    obstacle_center = ee[len(ee) // 2] + np.array([0.0, -0.04, 0.0])
 
-    rng = np.random.default_rng(0)
-    new_q_goals = []
-    goal_ee = []
-    if use_target:
-        for _ in range(n_goals):
-            offset = spread * rng.uniform(-1, 1, 3) * np.array([0.12, 0.12, 0.10])
-            g_ee = ee_goal + offset
-            new_q_goals.append(ik_arm(kin, scene, g_ee, seed_arm=Q_GOAL))
-            goal_ee.append(g_ee)
-    else:
-        new_q_goals.append(demo.goal)
-        goal_ee.append(ee_goal)
-
-    points = make_sphere_point_cloud(obstacle_center, OBSTACLE_RADIUS, OBSTACLE_POINTS, rng)
-
-    field = load_neural_cdf(checkpoint) if use_obstacle else None
-    aug_cfg = dataclasses.replace(
-        DivasOfflineConfig(),
-        d_safe=0.7,
-        lambda_d=0.38,
-        lambda_a=0.1,
-        delta_max=0.45,
-        n_augmentations=1,
+    goal_rng = np.random.default_rng(offline_cfg.target.goal_seed)
+    target_set = WorkspaceTargetBuilder(offline_cfg.target, seed_arm=offline_cfg.demo.q_goal).build(
+        demo,
+        ee[-1],
+        kin,
+        scene,
+        goal_rng,
     )
-    augmenter = ComposedOfflineAugmenter(
-        field,
-        aug_cfg,
-        goal_warp_radius=0.25,
-        use_target=use_target,
-        use_obstacle=use_obstacle,
+    obstacle = SphereObstacleBuilder(offline_cfg.obstacle).build(ee)
+
+    field = load_neural_cdf(offline_cfg.cdf.checkpoint) if offline_cfg.obstacle.enabled else None
+    context = RoleContext(
+        cdf_field=field,
+        obstacle_points=obstacle.points,
+        obstacle_center=obstacle.center,
+        obstacle_radius=obstacle.radius,
     )
-    composed = []
-    for start_demo in demos:
-        composed.extend(
-            augmenter.augment(
-                start_demo,
-                points,
-                new_goals=new_q_goals,
-                modes_per_goal=1,
-            )
-        )
+    composed = OfflineDTComposer(_roles(offline_cfg, offline_cfg.target.enabled, offline_cfg.obstacle.enabled)).compose(
+        demos,
+        target_set.q_goals,
+        context,
+    )
     traces = [ee_trace(scene, d.q) for d in demos] + [ee_trace(scene, d.q) for d in composed]
-    n_goal_candidates = len(new_q_goals) if use_target else 1
+    n_goal_candidates = len(target_set.q_goals)
     return OfflineScenarioResult(
         cfg=cfg,
+        offline_cfg=offline_cfg,
         scene=scene,
         demo=demo,
         demos=demos,
         composed=composed,
-        points=points,
-        obstacle_center=obstacle_center,
-        obstacle_radius=OBSTACLE_RADIUS,
-        goal_ee=np.asarray(goal_ee),
+        points=obstacle.points,
+        obstacle_center=obstacle.center,
+        obstacle_radius=obstacle.radius,
+        goal_ee=target_set.ee_goals,
         traces=traces,
-        use_target=use_target,
-        use_obstacle=use_obstacle,
+        use_target=offline_cfg.target.enabled,
+        use_obstacle=offline_cfg.obstacle.enabled,
         n_starts=len(demos),
         n_goals=n_goal_candidates,
         n_candidates=len(demos) * n_goal_candidates,

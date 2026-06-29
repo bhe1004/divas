@@ -1,5 +1,15 @@
 from dt.cdf import NeuralCDFField
-from dt.core import Demonstration, FlowDiffeomorphism, IdentityDiffeomorphism, SplineDemoSource, load_demo
+from dt.core import (
+    DTRole,
+    Demonstration,
+    FlowDiffeomorphism,
+    IdentityDiffeomorphism,
+    OfflineDT,
+    OfflineScenarioResult,
+    RoleContext,
+    SplineDemoSource,
+    load_demo,
+)
 from dt.offline import (
     CKPT,
     Q_GOAL,
@@ -7,30 +17,41 @@ from dt.offline import (
     ComposedOfflineAugmenter,
     DivasOfflineConfig,
     OfflineAugmentationResult,
+    OfflineConfig,
+    OfflineDTComposer,
     OfflineScenarioResult,
     build_workspace_first_scenario,
+    load_offline_config,
     replay_trajectories,
     relocate_goal,
 )
-from dt.roles import TargetRelocationConfig, TargetRelocationDT
+from dt.roles import ObstacleAvoidanceRole, TargetRelocationConfig, TargetRelocationDT, TargetRelocationRole
 
 __all__ = [
     "CKPT",
     "Q_GOAL",
     "Q_START",
     "ComposedOfflineAugmenter",
+    "DTRole",
     "Demonstration",
     "DivasOfflineConfig",
     "FlowDiffeomorphism",
     "IdentityDiffeomorphism",
     "NeuralCDFField",
+    "ObstacleAvoidanceRole",
     "OfflineAugmentationResult",
+    "OfflineConfig",
+    "OfflineDT",
+    "OfflineDTComposer",
     "OfflineScenarioResult",
+    "RoleContext",
     "SplineDemoSource",
     "TargetRelocationConfig",
     "TargetRelocationDT",
+    "TargetRelocationRole",
     "build_workspace_first_scenario",
     "load_demo",
+    "load_offline_config",
     "relocate_goal",
     "replay_trajectories",
 ]

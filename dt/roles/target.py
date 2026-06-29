@@ -4,7 +4,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from dt.core.demonstration import Demonstration
 from dt.core.flow import FlowDiffeomorphism, IdentityDiffeomorphism
+from dt.core.transform import RoleContext
 
 
 @dataclass(frozen=True)
@@ -112,3 +114,48 @@ class TargetRelocationDT(FlowDiffeomorphism):
         derivative = weight * (-2.0 * offset / (margin * margin))
         return weight, derivative
 
+
+def relocate_demo_goal(demo: Demonstration, new_goal: np.ndarray, config: TargetRelocationConfig) -> Demonstration:
+    diffeo = TargetRelocationDT(
+        base_goal=demo.q[-1],
+        target_goal=np.asarray(new_goal, dtype=np.float64),
+        config=config,
+    )
+    q = np.empty_like(demo.q)
+    qd = np.empty_like(demo.qd)
+    for i, state in enumerate(demo.q):
+        warped = diffeo.inverse(state)
+        q[i] = warped
+        jac = diffeo.jacobian(warped)
+        qd[i] = np.linalg.solve(jac, demo.qd[i])
+    return Demonstration(q=q, qd=qd, u=qd.copy(), g=demo.g.copy(), dt=demo.dt, events=dict(demo.events))
+
+
+@dataclass(frozen=True)
+class TargetRelocationOfflineDT:
+    target_goal: np.ndarray
+    config: TargetRelocationConfig
+    name: str = "target"
+
+    def apply(self, demo: Demonstration) -> list[Demonstration]:
+        return [relocate_demo_goal(demo, self.target_goal, self.config)]
+
+
+@dataclass(frozen=True)
+class TargetRelocationRole:
+    config: TargetRelocationConfig
+    enabled: bool = True
+    name: str = "target"
+
+    def build(
+        self,
+        demo: Demonstration,
+        *,
+        target_goal: np.ndarray | None = None,
+        context: RoleContext,
+    ) -> TargetRelocationOfflineDT | None:
+        if not self.enabled:
+            return None
+        if target_goal is None:
+            raise ValueError("target_goal is required for TargetRelocationRole")
+        return TargetRelocationOfflineDT(np.asarray(target_goal, dtype=np.float64), self.config)

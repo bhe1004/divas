@@ -1,0 +1,57 @@
+{
+  "demo": {
+    "q_start": [0.0, -0.785, 0.0, -2.356, 0.0, 1.571, 0.785],
+    "q_goal": [-0.147, -1.256, -0.777, -2.321, 0.047, 1.383, 0.541],
+    "steps": 300,
+    "dt": 0.02,
+    "n_starts": 1,
+    "start_spread": 0.15,
+    "start_seed": 1
+  },
+  "target": {
+    "enabled": true,
+    "n_goals": 10,
+    "offset_range_xyz": {
+      "x": [-0.12, 0.12],
+      "y": [-0.12, 0.0],
+      "z": [-0.10, 0.10]
+    },
+    "spread_scale": 1.0,
+    "goal_seed": 0,
+    "goal_warp_radius": 0.25,
+    "parallel_margin": 0.15,
+    "flow_time": 1.0,
+    "flow_steps": 24
+  },
+  "obstacle": {
+    "enabled": true,
+    "offset": [0.0, -0.04, 0.0],
+    "radius": 0.05,
+    "n_points": 128,
+    "point_seed": 0,
+    "seed": 0,
+    "d_safe": 0.7,
+    "beta": 0.2,
+    "lambda_d": 0.38,
+    "lambda_a": 0.1,
+    "delta_max": 0.45,
+    "sigma_gamma": 0.3,
+    "sigma_env": 0.3,
+    "rho": 0.4,
+    "anchor_tries": 20,
+    "flow_time": 1.0,
+    "flow_steps": 24,
+    "d_min": 0.1,
+    "smoothness_thresh": 50.0,
+    "event_eps": 0.05,
+    "pushforward_tol": 0.01,
+    "n_augmentations": 1
+  },
+  "cdf": {
+    "checkpoint": "outputs/cdf/cdf_net.pt"
+  },
+  "replay": {
+    "speed": 2.0,
+    "obstacle_alpha": 1.0
+  }
+}

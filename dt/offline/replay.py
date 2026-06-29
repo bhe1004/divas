@@ -22,7 +22,17 @@ def aug_colors(k: int) -> list[list[float]]:
     return [[0.1, 0.5 + 0.5 * i / max(k - 1, 1), 1.0, 0.5] for i in range(k)]
 
 
-def draw_overlay(viewer, traces, colors, obstacle_pts, goal_ee, highlight, current_pos, obstacle_sphere=None):
+def draw_overlay(
+    viewer,
+    traces,
+    colors,
+    obstacle_pts,
+    goal_ee,
+    highlight,
+    current_pos,
+    obstacle_sphere=None,
+    obstacle_alpha: float = 1.0,
+):
     scene = viewer.user_scn
     scene.ngeom = 0
     if obstacle_sphere is None:
@@ -30,7 +40,7 @@ def draw_overlay(viewer, traces, colors, obstacle_pts, goal_ee, highlight, curre
             add_sphere_marker(scene, point, 0.012, [1.0, 0.2, 0.2, 0.9])
     else:
         center, radius = obstacle_sphere
-        add_sphere_marker(scene, center, radius, [1.0, 0.15, 0.15, 1.0])
+        add_sphere_marker(scene, center, radius, [1.0, 0.15, 0.15, obstacle_alpha])
     for goal in goal_ee:
         add_sphere_marker(scene, goal, 0.02, [0.9, 0.2, 0.9, 0.9])
     for i, (trace, color) in enumerate(zip(traces, colors)):
@@ -71,6 +81,7 @@ def replay_trajectories(
     speed: float,
     obstacle_center: np.ndarray | None = None,
     obstacle_radius: float | None = None,
+    obstacle_alpha: float = 1.0,
 ):
     originals = list(demo) if isinstance(demo, (list, tuple)) else [demo]
     original_labels = ["original"] if len(originals) == 1 else [f"original start {i + 1}" for i in range(len(originals))]
@@ -96,6 +107,16 @@ def replay_trajectories(
                         break
                     scene.set_arm_qpos(q)
                     scene.forward()
-                    draw_overlay(viewer, traces, colors, points, goal_ee, idx, scene.ee_position(), obstacle_sphere)
+                    draw_overlay(
+                        viewer,
+                        traces,
+                        colors,
+                        points,
+                        goal_ee,
+                        idx,
+                        scene.ee_position(),
+                        obstacle_sphere,
+                        obstacle_alpha,
+                    )
                     viewer.sync()
                     time.sleep(dt)
