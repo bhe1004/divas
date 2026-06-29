@@ -12,7 +12,7 @@ class FrankaIds:
     arm_qpos_idx: np.ndarray
     arm_dof_idx: np.ndarray
     ee_body_id: int
-    target_body_id: int
+    target_body_id: int | None
     n_arm: int
 
 
@@ -84,7 +84,7 @@ class FrankaScene:
             arm_qpos_idx=np.asarray([self.model.jnt_qposadr[jid] for jid in joint_ids], dtype=np.int32),
             arm_dof_idx=np.asarray([self.model.jnt_dofadr[jid] for jid in joint_ids], dtype=np.int32),
             ee_body_id=self.body_id(self.config.ee_body_name),
-            target_body_id=self.body_id(self.config.target_body_name),
+            target_body_id=self.optional_body_id(self.config.target_body_name),
             n_arm=len(joint_ids),
         )
 
@@ -119,6 +119,8 @@ class FrankaScene:
         self.data.qpos[self.ids.arm_qpos_idx] = q_arm
 
     def set_target_position(self, target_pos: np.ndarray) -> None:
+        if self.ids.target_body_id is None:
+            return
         mocap_id = self.model.body_mocapid[self.ids.target_body_id]
         if mocap_id >= 0:
             self.data.mocap_pos[mocap_id] = target_pos
@@ -129,6 +131,8 @@ class FrankaScene:
         return d.xpos[self.ids.ee_body_id].copy()
 
     def target_position(self, data: mujoco.MjData | None = None) -> np.ndarray:
+        if self.ids.target_body_id is None:
+            return np.zeros(3, dtype=np.float64)
         d = self.data if data is None else data
         return d.xpos[self.ids.target_body_id].copy()
 

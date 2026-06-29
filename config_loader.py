@@ -2,7 +2,7 @@
 
 Layout (defaults live next to each part):
 - ``config.json``                      -> ExperimentConfig
-- ``dt_algo/config.json``              -> AlgorithmConfig
+- ``dt/config.json``                   -> AlgorithmConfig
 - ``franka_env/config.json``           -> EnvironmentConfig (+ obstacles)
 - ``franka_env/observation/config.json`` -> ObservationConfig
 
@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parent
 
 DEFAULT_PATHS = {
     "experiment": ROOT / "config.json",
-    "algorithm": ROOT / "dt_algo" / "config.json",
+    "algorithm": ROOT / "dt" / "config.json",
     "environment": ROOT / "franka_env" / "config.json",
     "observation": ROOT / "franka_env" / "observation" / "config.json",
 }

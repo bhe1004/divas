@@ -8,7 +8,6 @@ import time
 
 import numpy as np
 
-from dt_algo.algorithm import JOINT, TASK, Action
 from franka_env.control.joint_pd import JointPDController
 from franka_env.control.kinematics import PinocchioKinematics
 from franka_env.env.franka_scene import FrankaScene
@@ -17,6 +16,9 @@ from franka_env.observation import Observer
 
 
 class FrankaEnvironment:
+    JOINT = "joint"
+    TASK = "task"
+
     def __init__(self, env_config, observation_config, mode: str):
         self.config = env_config
         self.mode = mode
@@ -87,22 +89,23 @@ class FrankaEnvironment:
         return self.observer.observe()
 
     # ------------------------------------------------------------------ #
-    def step(self, action: Action):
-        if action.space == JOINT:
-            self.q_ref = np.clip(self.q_ref + self.dt * action.velocity, self.q_min, self.q_max)
+    def step(self, space: str, velocity: np.ndarray):
+        velocity = np.asarray(velocity, dtype=np.float64)
+        if space == self.JOINT:
+            self.q_ref = np.clip(self.q_ref + self.dt * velocity, self.q_min, self.q_max)
             self._q_path.append(self.q_ref.copy())
             self._ee_path.append(self.scene.ee_position().copy())
-        elif action.space == TASK:
+        elif space == self.TASK:
             current_ee = self.scene.ee_position()
-            desired_ee = current_ee + self.dt * action.velocity
+            desired_ee = current_ee + self.dt * velocity
             self._ee_path.append(desired_ee.copy())
             self.scene.set_target_position(desired_ee)
             q_seed = self.scene.data.qpos.copy()
             q_seed[self.arm_idx] = self.q_ref
-            self.q_ref = self.kinematics.differential_ik_step(q_seed, action.velocity, self.dt)
+            self.q_ref = self.kinematics.differential_ik_step(q_seed, velocity, self.dt)
             self._q_path.append(self.q_ref.copy())
         else:
-            raise ValueError(f"Unknown action space: {action.space!r}")
+            raise ValueError(f"Unknown action space: {space!r}")
 
         self._simulate(self.q_ref)
         return self.observer.observe()
@@ -132,7 +135,7 @@ class FrankaEnvironment:
                     time.sleep(remain)
 
     def _render(self) -> None:
-        if self.mode == JOINT:
+        if self.mode == self.JOINT:
             self.overlay.draw_pose_ghosts(self.viewer)
         else:
             self.overlay.draw(
